@@ -356,16 +356,44 @@
     return CITIES;
   }
 
+  const REGIONS = [];
+
+  function getRegions() {
+    return REGIONS;
+  }
+
+  function setRegions(list) {
+    REGIONS.length = 0;
+    (list || []).forEach(r => REGIONS.push(r));
+    return REGIONS;
+  }
+
+  function findRegion(name) {
+    const n = (name || '').trim().toLowerCase();
+    if (!n) return null;
+    return REGIONS.find(r => r.name.toLowerCase() === n || r.slug === n) || null;
+  }
+
   function getCityName(cityId) {
     const c = CITIES.find(c => c.id === cityId);
     return c ? c.name : '—';
   }
 
-  async function getOrCreateCity(name, lat, lng) {
+  async function getOrCreateCity(name, lat, lng, regionName) {
     if (!name || name === '__new__') return null;
 
+    const region = findRegion(regionName);
     const ex = CITIES.find(c => c.name.toLowerCase() === name.toLowerCase());
-    if (ex) return ex.id;
+    if (ex) {
+      if (region && !ex.region_id) {
+        await sbFetch(`cities?id=eq.${ex.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ region_id: region.id })
+        });
+        ex.region_id = region.id;
+      }
+      return ex.id;
+    }
 
     const res = await sbFetch('cities', {
       method: 'POST',
@@ -373,7 +401,8 @@
         name: name.trim(),
         slug: generateSlug(name),
         latitude: lat || 0,
-        longitude: lng || 0
+        longitude: lng || 0,
+        region_id: region?.id || null
       })
     });
 
@@ -474,6 +503,9 @@
     getCities,
     setCities,
     getCityName,
+    getRegions,
+    setRegions,
+    findRegion,
     getOrCreateCity,
     toggleNewCity,
     switchImgTab,

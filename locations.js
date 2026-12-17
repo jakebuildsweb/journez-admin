@@ -26,6 +26,9 @@ const {
   getCities,
   setCities,
   getCityName,
+  getRegions,
+  setRegions,
+  findRegion,
   getOrCreateCity,
   toggleNewCity,
   switchImgTab,
@@ -97,12 +100,14 @@ const DAYS = [
 ======================================== */
 
 async function loadReferenceData() {
-  const [cities, cats] = await Promise.all([
-    sbFetch('cities?select=id,name&order=name'),
-    sbFetch('categories?select=id,name&order=name')
+  const [cities, cats, regions] = await Promise.all([
+    sbFetch('cities?select=id,name,region_id&order=name'),
+    sbFetch('categories?select=id,name&order=name'),
+    sbFetch('regions?select=id,name,slug&order=sort_order')
   ]);
 
   setCities(cities);
+  setRegions(regions);
   CATEGORIES_DATA = cats || [];
 
   const citySelects = ['f-city'];
@@ -141,19 +146,46 @@ async function loadReferenceData() {
     });
   }
 
-  const cityFilter = gid('city-select');
-  if (cityFilter) {
-    const allOpt = cityFilter.options[0];
-    cityFilter.innerHTML = '';
-    cityFilter.appendChild(allOpt);
+  const regionFilter = gid('region-select');
+  if (regionFilter) {
+    const allOpt = regionFilter.options[0];
+    regionFilter.innerHTML = '';
+    regionFilter.appendChild(allOpt);
 
-    CITIES_DATA.forEach(c => {
+    getRegions().forEach(r => {
       const o = document.createElement('option');
-      o.value = c.id;
-      o.textContent = c.name;
-      cityFilter.appendChild(o);
+      o.value = r.id;
+      o.textContent = r.name;
+      regionFilter.appendChild(o);
     });
   }
+
+  fillCityFilter();
+}
+
+function fillCityFilter() {
+  const cityFilter = gid('city-select');
+  if (!cityFilter) return;
+
+  const rf = gid('region-select')?.value || '';
+  const current = cityFilter.value;
+  const allOpt = cityFilter.options[0];
+  cityFilter.innerHTML = '';
+  cityFilter.appendChild(allOpt);
+
+  CITIES_DATA.filter(c => !rf || c.region_id === rf).forEach(c => {
+    const o = document.createElement('option');
+    o.value = c.id;
+    o.textContent = c.name;
+    cityFilter.appendChild(o);
+  });
+
+  cityFilter.value = [...cityFilter.options].some(o => o.value === current) ? current : '';
+}
+
+function onRegionChange() {
+  fillCityFilter();
+  filterTable();
 }
 
 /* ========================================
@@ -440,9 +472,12 @@ function toggleHiddenView() {
 function applySortFilter(locs) {
   const s = (gid('search-input')?.value || '').toLowerCase();
   const cf = gid('city-select')?.value || '';
+  const rf = gid('region-select')?.value || '';
+  const regionCities = rf ? new Set(CITIES_DATA.filter(c => c.region_id === rf).map(c => c.id)) : null;
 
   const filtered = locs.filter(l => {
     if (!!l.hidden_at !== SHOW_HIDDEN) return false;
+    if (regionCities && !regionCities.has(l.city_id)) return false;
     const matchesCity = !cf || l.city_id === cf;
     const cityName = getCityName(l.city_id).toLowerCase();
 
@@ -890,6 +925,7 @@ async function handleImportFile(file) {
     const catObj = catName ? CATEGORIES_DATA.find(c => c.name.toLowerCase() === catName.toLowerCase()) : null;
 
     if (catName && !catObj) errors.push(`Unknown category "${catName}"`);
+    if (row.region && !findRegion(row.region)) errors.push(`Unknown region "${row.region}"`);
     if (errors.length) return { rowNum, name, cityName, status: 'error', errors, row };
 
     const isDupe = cityObj && existingSet.has(`${cityObj.id}||${name.toLowerCase()}`);
@@ -959,7 +995,7 @@ async function confirmImport() {
   for (const r of rows) {
     try {
       const now = new Date().toISOString();
-      const cityId = r.cityId || await getOrCreateCity(r.cityName, +r.row.latitude, +r.row.longitude);
+      const cityId = r.cityId || await getOrCreateCity(r.cityName, +r.row.latitude, +r.row.longitude, r.row.region);
       const rr = r.row;
 
       const payload = {
@@ -1005,13 +1041,14 @@ async function confirmImport() {
 }
 
 function downloadTemplate() {
-  const headers = 'name,city,latitude,longitude,category,address,description,website,phone,profile_image,audio_file_link,is_focal_point,hours_monday,hours_tuesday,hours_wednesday,hours_thursday,hours_friday,hours_saturday,hours_sunday'.split(',');
+  const headers = 'name,city,region,latitude,longitude,category,address,description,website,phone,profile_image,audio_file_link,is_focal_point,hours_monday,hours_tuesday,hours_wednesday,hours_thursday,hours_friday,hours_saturday,hours_sunday'.split(',');
   const exampleCityName = CITIES_DATA[0]?.name || 'Ocean Springs';
   const exampleCatName = CATEGORIES_DATA.find(c => c.name.includes('Eat'))?.name || 'Dining';
 
   const exampleRow = [
     'Example Cafe',
     exampleCityName,
+    getRegions().find(r => r.id === CITIES_DATA[0]?.region_id)?.name || 'Coastal',
     '30.4121',
     '-88.8269',
     exampleCatName,
@@ -1175,6 +1212,10 @@ document.addEventListener('DOMContentLoaded', async function () {
         <input type="text" id="search-input">
       </div>
       <div class="city-filter">
+        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+        <select id="region-select"><option value="">All Regions</option></select>
+      </div>
+      <div class="city-filter">
         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
         <select id="city-select"><option value="">All Cities</option></select>
       </div>
@@ -1193,6 +1234,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     gid('search-input')?.setAttribute('placeholder', 'Search locations');
     gid('search-input').addEventListener('input', filterTable);
     gid('city-select').addEventListener('change', filterTable);
+    gid('region-select').addEventListener('change', onRegionChange);
 
     const hiddenBtn = document.createElement('button');
     hiddenBtn.type = 'button';
