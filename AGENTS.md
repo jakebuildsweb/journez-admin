@@ -57,10 +57,10 @@ Both domains (`journez-app.webflow.io` and `www.journez.app`) serve the same pin
 
 | Page | admin-core.js | page script |
 | --- | --- | --- |
-| `/admin-locations` | `61b17bc7726c824b1fd6175c3d02b009dc260168` | `locations.js` @ `61b17bc…` (regions) |
+| `/admin-locations` | `61b17bc7726c824b1fd6175c3d02b009dc260168` | `locations.js` @ `413a274a13c98e5215e0d269c306e9a9804fafe4` (2,000-row import, 2026-12-18) |
 | `/admin-events` | `61b17bc7726c824b1fd6175c3d02b009dc260168` | `events.js` @ `db54dfa21ffcdd442b6256fc61e0a122ebc7324e` (unchanged since) |
 
-The locations footer's CSV column reference also gained a `region` chip. Roll back by repointing to `db54dfa…` (core) and `cce10072aa47ddaa2105cd250be6c1ed82980545` (locations).
+The locations footer's CSV column reference also gained a `region` chip. Roll back locations.js to `61b17bc…` (500-row cap) or further to `cce10072aa47ddaa2105cd250be6c1ed82980545` with core `db54dfa…`.
 
 **Verify the live pin by curl before trusting this section, and check staging and production separately.** Two mistakes are on record here: it once claimed a completed publish had been blocked, and the footers can sit saved-but-unpublished at a SHA neither domain is serving (they were at `198942f` while both domains served `ff9c78a`). The saved footer ref, the staging ref, and the production ref are three different things.
 
