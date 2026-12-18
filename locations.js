@@ -899,8 +899,8 @@ async function handleImportFile(file) {
     return;
   }
 
-  if (rows.length > 500) {
-    showToast('Max 500 rows per import.', 'error');
+  if (rows.length > MAX_IMPORT_ROWS) {
+    showToast(`Max ${MAX_IMPORT_ROWS.toLocaleString()} rows per import.`, 'error');
     return;
   }
 
@@ -981,6 +981,13 @@ function showImportPreview(rows, filename) {
   }
 }
 
+const MAX_IMPORT_ROWS = 2000;
+
+function warnImportInProgress(e) {
+  e.preventDefault();
+  e.returnValue = '';
+}
+
 async function confirmImport() {
   const rows = (window._importRows || []).filter(r => r.status === 'add');
   if (!rows.length) return;
@@ -988,11 +995,13 @@ async function confirmImport() {
   const btn = gid('btn-import-confirm');
   btn.disabled = true;
   gid('btn-import-label').textContent = 'Importing...';
+  window.addEventListener('beforeunload', warnImportInProgress);
 
   let added = 0;
   let failed = 0;
 
-  for (const r of rows) {
+  for (const [i, r] of rows.entries()) {
+    gid('btn-import-label').textContent = `Importing ${i + 1} of ${rows.length}...`;
     try {
       const now = new Date().toISOString();
       const cityId = r.cityId || await getOrCreateCity(r.cityName, +r.row.latitude, +r.row.longitude, r.row.region);
@@ -1028,6 +1037,7 @@ async function confirmImport() {
     }
   }
 
+  window.removeEventListener('beforeunload', warnImportInProgress);
   btn.disabled = false;
   closeModal('modal-import');
   loadAndRenderTable();
